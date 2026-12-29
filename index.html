@@ -1,0 +1,158 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小西瓜公主的碰碰锤</title>
+<style>
+*{margin:0;user-select:none;touch-action:none}body{height:100dvh;display:grid;place-items:center;background:#ffdedc}main{width:min(100vw,177.777vh);position:relative;aspect-ratio:16/9;cursor:pointer}canvas{width:100%;height:100%;display:block}button{position:absolute;right:2%;top:3%;width:5%;aspect-ratio:1;border:4px solid white;border-radius:50%;background:#fff3dc;box-shadow:0 4px 0 #bf7359;cursor:pointer;color:#ac4851}svg{width:65%;vertical-align:middle}
+</style>
+<main><canvas width="1600" height="900" aria-label="小西瓜公主的碰碰锤，点击或按空格出拳，按住连打"></canvas><button aria-label="声音" aria-pressed="true"><svg viewBox="0 0 40 40"><path fill="currentColor" d="M3 14H10L21 5V35L10 26H3Z"/><path id="waves" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/></svg></button></main>
+<script>
+const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),sound=document.querySelector('button')
+const images=['road.png','car.png','garden.png'].map(src=>Object.assign(new Image(),{src}))
+let [road,car,garden]=images
+let state='home',time=0,last=0,held=false,key=false,hit=-1,next=0,count=0,x=1060,hp=1,drive=0,finish=0,muted=false,ac,particles=[],reach=0,impact=-1
+const total=12,colors=['#ff587b','#49bea9','#ffa434','#ae85e8','#fff4aa']
+function audioOn(){try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume()}catch{}}
+function pop(high=false){
+ if(!ac||muted)return
+ let o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime
+ o.type='sine';o.frequency.setValueAtTime(high?490:210,t);o.frequency.exponentialRampToValueAtTime(high?1050:43,t+.115)
+ g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.0001,t+.18)
+ o.connect(g).connect(ac.destination);o.start();o.stop(t+.19)
+}
+function speak(text){
+ if(muted||!window.speechSynthesis)return
+ speechSynthesis.cancel()
+ let u=new SpeechSynthesisUtterance(text);u.lang='zh-CN';u.rate=.95;u.pitch=1.14
+ let v=speechSynthesis.getVoices().find(v=>v.localService&&/^zh[-_]CN/i.test(v.lang))
+ if(v){u.voice=v;speechSynthesis.speak(u)}
+}
+window.speechSynthesis?.getVoices()
+function icon(){document.querySelector('#waves').setAttribute('d',muted?'M26 15l10 10m0-10L26 25':'M26 13Q33 20 26 27M31 7Q43 20 31 33');sound.setAttribute('aria-pressed',!muted)}
+icon();sound.onclick=()=>{muted=!muted;icon();sound.blur();window.speechSynthesis?.cancel();audioOn();pop(true)}
+function at(a,b,action,angle=0,scale=1){c.save();c.translate(a,b);c.rotate(angle);c.scale(scale,scale);action();c.restore()}
+function paint(fill,line,w){c.fillStyle=fill;c.fill();if(line){c.lineWidth=w;c.strokeStyle=line;c.stroke()}}
+function rect(a,b,w,h,r,f,l,s){c.beginPath();c.roundRect(a,b,w,h,r);paint(f,l,s)}
+function oval(a,b,w,h,f,l,s){c.beginPath();c.ellipse(a,b,w,h,0,0,Math.PI*2);paint(f,l,s)}
+function path(d,f,l,s){let p=new Path2D(d);c.fillStyle=f;c.fill(p);if(l){c.strokeStyle=l;c.lineWidth=s;c.stroke(p)}}
+function label(txt,a,b,size,f='#fff',outline='',w=8){
+ c.font='900 '+size+'px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif';c.textAlign='center';c.textBaseline='middle';c.lineJoin='round'
+ if(outline){c.strokeStyle=outline;c.lineWidth=w;c.strokeText(txt,a,b)}
+ c.fillStyle=f;c.fillText(txt,a,b)
+}
+function flower(a,b,r,f){at(a,b,()=>{for(let i=0;i<6;i++){c.rotate(Math.PI/3);oval(0,-17,12,16,f,'#fff5df',2)}oval(0,0,11,11,'#ffbf35','#fff3a7',3)},0,r/33)}
+function gift(a,b,n,k){
+ at(a,b,()=>{
+ let f=colors[k%4]
+ oval(0,0,142,16,'#a2514133')
+ rect(-115,-208,230,208,16,f,'#fffae9',7)
+ for(let i=-90;i<105;i+=45)for(let j=-135;j<0;j+=45)oval(i,j,8,8,'#ffffff59')
+ rect(-113,-188,226,35,5,'#7a25383a')
+ rect(-129,-219,258,56,12,f,'#fff5e3',6)
+ rect(-23,-218,46,216,3,'#ffd05f')
+ for(let i of [-1,1])at(0,-220,()=>{oval(i*41,-15,47,26,'#ffb737','#fff5da',6);oval(i*45,-12,24,10,'#db7551')},-i*.45)
+ oval(0,-225,27,22,'#ffdd67','#fff1c2',5)
+ flower(0,-96,56,'#fff3db')
+ for(let i=0;i<n;i++)oval((i-(n-1)/2)*38,-315,14,14,'#ff5770','#fff',5)
+ },time-impact<.15?Math.sin(time*90)*.06:0,1+.04*(n-1))
+}
+function glove(a,b){
+ at(a,b,()=>{
+ let g=c.createLinearGradient(0,-85,0,80);g.addColorStop(0,'#ff8b94');g.addColorStop(.6,'#f44460');g.addColorStop(1,'#bd254b')
+ path('M-64 -38 Q-28 -100 55 -78 Q103 -69 99 -7 Q102 69 44 74 Q-13 84 -63 47 Z',g,'#fff3dc',7)
+ path('M-60 -12 Q-24 -41 9 -15 Q34 3 9 23 Q-17 34 -49 19','#ee405b','#c13150',5)
+ rect(-96,-51,53,109,14,'#f04d68','#fff2df',7)
+ rect(-87,-43,11,92,5,'#ffabba')
+ oval(54,-46,20,9,'#ffd4cb')
+ flower(-12,-2,23,'#fff5de')
+ })
+}
+function burst(a,b,n=32){for(let i=0;i<n;i++)particles.push({a,b,v:(Math.random()-.5)*870,u:-150-Math.random()*600,f:colors[i%5],life:1.35})}
+function punch(){
+ if(state!=='play'||time<next)return
+ hit=time;next=time+.245;reach=Math.min(595,x-225-533);pop()
+}
+function press(){
+ audioOn()
+ if(state==='win'&&time-finish<1.6)return
+ if(state==='home'||state==='win'){
+ state='play';count=0;x=1060;hp=1;particles=[];next=time
+ speak('小西瓜，点一点，碰碰锤！')
+ }
+ punch()
+}
+canvas.onpointerdown=e=>{if(e.button!==0)return;canvas.setPointerCapture(e.pointerId);held=true;press()}
+canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>held=false
+window.onkeydown=e=>{if(e.code==='Space'&&document.activeElement!==sound){e.preventDefault();if(!e.repeat){key=true;press()}}}
+window.onkeyup=e=>{if(e.code==='Space')key=false}
+window.onblur=()=>key=held=false
+canvas.oncontextmenu=e=>e.preventDefault()
+function update(dt){
+ if(state!=='play')return
+ if(held||key)punch()
+ let speed=Math.min(450*dt,x-907)
+ x-=speed;drive+=speed
+ if(hit>impact&&time-hit>=.098){
+ impact=time
+ if(x<=1360){
+ burst(x-110,620,12)
+ if(--hp===0){
+ burst(x,610,53);pop(true);count++
+ if(count===total){state='win';finish=time;burst(800,270,85);speak('小西瓜，花冠送给你！小兔子，小恐龙，还有小狮子，都来庆祝啦！');return}
+ x=1750;hp=1+Math.floor(count/3)
+ }
+ }
+ }
+}
+function button(txt,y){
+ at(800,y,()=>{
+ rect(-205,-50,410,109,55,'#be4854','#fff4de',9)
+ rect(-205,-57,410,102,51,'#f75572','#fff6e5',8)
+ c.setLineDash([8,7]);rect(-191,-44,382,76,38,'transparent','#ffbdba',3);c.setLineDash([])
+ path('M-145 -26L-109 -6L-145 15Z','#fff6de')
+ label(txt,26,-10,49,'#fffbed','#cd3e5c',4)
+ },0,1+.024*Math.sin(time*4))
+}
+function win(){
+ c.drawImage(garden,0,0,1600,900)
+ label('小西瓜真棒！',800,91,74,'#ec4970','#fff9ec',15)
+ at(800,303,()=>{for(let i=-3;i<=3;i++)flower(i*43,i*i*5,i===0?45:34,colors[(i+4)%4])},0,Math.min(1,(time-finish)*2))
+ if(time-finish>1.6)button('再玩一次',766)
+}
+function scene(){
+ c.drawImage(road,0,0,1600,900)
+ let home=state==='home'
+ if(!home){
+ for(let i=0;i<10;i++)rect(i*200-drive%200,717,90,11,6,'#fff4d8aa')
+ rect(440,73,720,39,19,'#d88768','#fff3d8',8)
+ if(count)rect(443,76,714*count/total,33,16,'#fd6681')
+ for(let i=1;i<=4;i++)flower(442+i*178,91,34,count>=i*3?'#ff7199':'#fff5e6')
+ label(count+' / '+total,800,161,41,'#984351','#fff9eb',10)
+ label('点击或按空格，按住连打',800,820,35,'#9f4950','#fff6e7',10)
+ }else{
+ label('小西瓜公主的',800,102,53,'#a54550','#fff8e8',13)
+ ;[...'碰碰锤'].forEach((t,i)=>at(800+(i-1)*153,239+(i===1?-9:6),()=>{
+ label(t,0,10,145,'#bd4260','#ac4c49',24)
+ label(t,0,0,145,i===1?'#fa9631':'#f04c74','#fff9e5',22)
+ label(t,0,0,145,i===1?'#fa9631':'#f04c74',i===1?'#fa9631':'#f04c74',5)
+ },(i-1)*.12))
+ flower(507,226,35,'#ff89a1');flower(1093,226,35,'#ff89a1')
+ }
+ let y=636+Math.sin(time*5)*4,ext=home?110+Math.sin(time*3)*32:reach*Math.sin(Math.PI*Math.min(1,(time-hit)/.205))
+ let end=533+ext
+ oval(284,729,236,23,'#a2514136')
+ c.drawImage(car,61-ext*.026,y-352,451,451)
+ for(let i=0;i<10;i++){
+ let a=462+(end-495)*i/10
+ oval(a,y,9,29,'#674d5a','#fff2db',4);oval(a,y,5,22,'#ac8390')
+ }
+ glove(end,y)
+ gift(home?1195:x,729,home?0:hp,count)
+ if(home)button('出发啦',795)
+}
+function frame(ms){
+ let dt=Math.min(.05,(ms-last)/1000);last=ms;time+=dt;update(dt)
+ if(state==='win')win();else scene()
+ particles=particles.filter(p=>p.life>0)
+ for(let p of particles){p.life-=dt;p.a+=p.v*dt;p.u+=dt*1100;p.b+=p.u*dt;at(p.a,p.b,()=>{c.globalAlpha=Math.min(1,p.life*3);rect(-9,-6,18,12,2,p.f)},p.life*9)}
+ requestAnimationFrame(frame)
+}
+Promise.all(images.map(i=>i.decode())).then(()=>requestAnimationFrame(frame))
+</script></html>
